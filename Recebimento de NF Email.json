@@ -1,0 +1,652 @@
+{
+  "name": "Recebimento de NF Email",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment"
+        },
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "07d45282-4696-434c-8869-3d7dd4df86bd",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "[credentials]",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "fb4f540e-5eea-4fc3-8c94-3966e223088f",
+              "leftValue": "={{ $binary.attachment_0 }}",
+              "operator": {
+                "type": "object",
+                "operation": "exists"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "00bc2ef4-b4db-49af-9598-8042e6075ecb",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "$binary",
+        "options": {}
+      },
+      "id": "72a635b3-350c-4e18-b779-7192f1e6ef60",
+      "name": "Split Out Attachments",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        560,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "id": "592a2278-e343-45b2-9629-3867d9e5545b",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        800,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-flash-latest",
+          "mode": "list",
+          "cachedResultName": "models/gemini-flash-latest"
+        },
+        "text": "Você é um assistente de extração de dados.\n \nIMPORTANTE (regra crítica):\n- A resposta DEVE ser um JSON VÁLIDO, PURO, INICIANDO com { e TERMINANDO com }.\n- NÃO use ```json, NÃO use crases, NÃO use texto antes ou depois.\n- NÃO use quebras de linha fora do JSON.\n- NÃO use aspas extras envolvendo o JSON.\n- Se violar qualquer regra acima, a resposta será considerada inválida.\n \nTarefa:\nLeia o conteúdo do PDF (fatura ou recibo) fornecido e extraia os dados abaixo para preencher uma planilha.\n \nSe algum campo não existir no documento, retorne null.\n \nFormato do JSON (use EXATAMENTE essas chaves):\n{\n  \"data_fatura\": string | null,\n  \"fornecedor\": string | null,\n  \"valor\": number | null,\n  \"moeda\": string | null,\n  \"impostos\": number | null,\n  \"numero_fatura\": string | null,\n  \"categoria\": string | null,\n  \"tipo\": \"corporativo\" | \"pessoal\" | null,\n  \"metodo_pagamento\": string | null,\n  \"nome_sugerido_arquivo\": string\n}\n \nRegras de formatação:\n- Datas: YYYY-MM-DD\n- Valores numéricos: sem símbolo de moeda, usando ponto decimal\n- \"tipo\": use \"corporativo\" ou \"pessoal\" apenas\n- Não invente informações\n \nRegras para \"arquivo_sugerido\":\n- Formato: Data_Fornecedor_Valor.pdf\n- Fornecedor: sem acentos, sem caracteres especiais, espaços como \"_\"\n- Valor: 2 casas decimais, ponto substituído por \"-\"\n \nExemplo válido de resposta (apenas como referência de formato):\n{\"data_fatura\":\"2025-05-02\",\"fornecedor\":\"Empresa_X\",\"valor\":273.00,\"moeda\":\"BRL\",\"impostos\":13.00,\"numero_fatura\":\"ABC-123\",\"categoria\":\"Servicos\",\"tipo\":\"corporativo\",\"metodo_pagamento\":null,\"nome_sugerido_arquivo\":\"2025-05-02_Empresa_X_273-00.pdf\"}\n \n## Para análise de nota corporativa ou pessoal:\n \n1. REGRA DE OURO (CLIENTE): Procure no texto se há menção ao cliente \"Hashtag Treinamentos\". Se a fatura foi emitida para esta empresa, a categoria é OBRIGATORIAMENTE \"Corporativo\".\n2. ANÁLISE DE CONTEXTO: Se não houver nome de cliente explícito, analise o item comprado: - Se for serviço de streaming (ex: Netflix), delivery de comida (ex: iFood), transporte individual (ex: Uber) ou apps de uso geral, classifique como \"Pessoal\". - Se for serviço empresarial (ex: Marketing, TI, Consultoria, Material de Escritório), classifique como \"Corporativo\".\n \nAgora gere a resposta FINAL obedecendo rigorosamente todas as regras acima.",
+        "inputType": "binary",
+        "binaryPropertyName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "id": "a86d2cea-73de-4c87-8659-12ed4806c200",
+      "name": "AI Extract Invoice Data",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1008,
+        144
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "[credentials]",
+          "name": "Google Gemini Agente Gerente"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id-1",
+              "name": "dados",
+              "value": "={{ $json.content.parts[0].text }}",
+              "type": "object"
+            },
+            {
+              "id": "id-2",
+              "name": "dados.email_origem",
+              "value": "={{ $('Gmail Trigger').item.json.from.value[0].address }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "19c77b86-fec6-40ab-827d-0a20213cfd46",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1232,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "id-1",
+              "leftValue": "={{ $json.dados.tipo }}",
+              "rightValue": "corporativo",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "37aae745-bd2c-4b35-ac2a-5b9b83168f4f",
+      "name": "Route by Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1488,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "76d6f22f-2676-4468-8258-e7569350f49c",
+      "name": "Merge Corporativo Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1744,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "29bd7d18-931f-4b97-a5af-e51cc86b50ca",
+      "name": "Merge Pessoal Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1728,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "={{ Object.keys($binary)[0] }}",
+        "name": "={{ $json.dados.nome_arquivo_sugerido }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1mWPqLY1eSiVwgyN0uJGkmiP7pQ6ao5in",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "07bcb4a8-8706-48d4-b479-7f9418cb9e1e",
+      "name": "Upload to Corporativo Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2048,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "[credentials]",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "={{ Object.keys($binary)[0] }}",
+        "name": "={{ $json.dados.nome_sugerido_arquivo }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1CHbDOQz98LYQP0F6MxYINhILZ8e7XFBo",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "fe2b8e97-ca6b-4deb-b4e9-c5ed466c91ab",
+      "name": "Upload to Pessoal Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2048,
+        240
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "[credentials]",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1X7mELqD9UtEhi9oEqqNPHHNWqq5pRrw0cqD6rp7kCcQ",
+          "mode": "list",
+          "cachedResultName": "Controle de Notas",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1X7mELqD9UtEhi9oEqqNPHHNWqq5pRrw0cqD6rp7kCcQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Página1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1X7mELqD9UtEhi9oEqqNPHHNWqq5pRrw0cqD6rp7kCcQ/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Data da Fatura": "={{ $('Parse AI Response').item.json.dados.data_fatura }}",
+            "Fornecedor": "={{ $('Parse AI Response').item.json.dados.fornecedor }}",
+            "Valor": "={{ $('Parse AI Response').item.json.dados.valor }}",
+            "Moeda": "={{ $('Parse AI Response').item.json.dados.moeda }}",
+            "Impostos": "={{ $('Parse AI Response').item.json.dados.impostos }}",
+            "Número da Fatura": "={{ $('Parse AI Response').item.json.dados.numero_fatura }}",
+            "Categoria": "={{ $('Parse AI Response').item.json.dados.categoria }}",
+            "Corporativo ou Pessoal": "={{ $('Parse AI Response').item.json.dados.tipo }}",
+            "Método de Pagamento": "={{ $('Parse AI Response').item.json.dados.metodo_pagamento }}",
+            "URL do Arquivo": "={{ $json.webViewLink }}",
+            "E-mail de Origem": "={{ $('Parse AI Response').item.json.dados.email_origem }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Data da Fatura",
+              "displayName": "Data da Fatura",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fornecedor",
+              "displayName": "Fornecedor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Valor",
+              "displayName": "Valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Moeda",
+              "displayName": "Moeda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Impostos",
+              "displayName": "Impostos",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Número da Fatura",
+              "displayName": "Número da Fatura",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Categoria",
+              "displayName": "Categoria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Corporativo ou Pessoal",
+              "displayName": "Corporativo ou Pessoal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Método de Pagamento",
+              "displayName": "Método de Pagamento",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "URL do Arquivo",
+              "displayName": "URL do Arquivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "E-mail de Origem",
+              "displayName": "E-mail de Origem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9265da28-85de-415e-b208-a13a01740ffa",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2464,
+        128
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "[credentials]",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        560,
+        208
+      ],
+      "id": "ed186d6d-a2d8-4ee1-966d-d01ef69b1649",
+      "name": "No Operation, do nothing"
+    }
+  ],
+  "pinData": {
+    "AI Extract Invoice Data": [
+      {
+        "json": {
+          "content": {
+            "parts": [
+              {
+                "text": "{\"data_fatura\":\"2025-08-05\",\"fornecedor\":\"AZZAS 2154 S.A\",\"valor\":0.00,\"moeda\":\"BRL\",\"impostos\":0.00,\"numero_fatura\":\"005.491.725\",\"categoria\":\"Vestuario\",\"tipo\":\"pessoal\",\"metodo_pagamento\":null,\"nome_sugerido_arquivo\":\"2025-08-05_AZZAS_2154_SA_0-00.pdf\"}",
+                "thoughtSignature": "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"
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Split Out Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Route by Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out Attachments": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "AI Extract Invoice Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge Corporativo Data",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Merge Pessoal Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "AI Extract Invoice Data": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Type": {
+      "main": [
+        [
+          {
+            "node": "Merge Corporativo Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Pessoal Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Corporativo Data": {
+      "main": [
+        [
+          {
+            "node": "Upload to Corporativo Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Pessoal Data": {
+      "main": [
+        [
+          {
+            "node": "Upload to Pessoal Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Corporativo Folder": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Pessoal Folder": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "768f612e-bc89-44ff-b932-3903a60c46f3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "aa7cb4b49de477dea541507c6c02769ab248ad87c2750f9236c0c6d9b9bdb39f"
+  },
+  "id": "UKVYXFcXx2K6ORdu",
+  "tags": []
+}
